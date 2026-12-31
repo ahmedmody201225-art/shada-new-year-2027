@@ -37,6 +37,7 @@
   h2 { font-family: "Cairo", sans-serif; font-weight: 900; color: var(--red); margin: 0 0 10px; font-size: 28px; text-shadow: 2px 2px 0 #fff, 3px 3px 0 var(--green); }
   p { font-size: 17px; line-height: 1.8; margin: 8px 0; font-weight: 700; }
   .hint { font-size: 13px; color: #6b5a4a; margin-top: 12px; font-weight: 700; }
+  .mute { position: fixed; bottom: 16px; left: 16px; z-index: 6; width: 48px; height: 48px; padding: 0; font-size: 22px; line-height: 48px; border-radius: 50%; background: #fff; color: var(--red); box-shadow: 0 4px 0 #d9c9c2; }
 
   /* Santa */
   .santa { width: 170px; height: 190px; margin: 0 auto; animation: bob 2.2s ease-in-out infinite; }
@@ -97,6 +98,7 @@
 </head>
 <body>
 <div class="garland" aria-hidden="true"></div>
+<button class="mute" id="muteBtn" onclick="toggleMute()" aria-label="الصوت">🔔</button>
 
 <div class="screen active" id="s-intro">
   <div class="card">
@@ -214,7 +216,48 @@
 <script>
   const TOTAL = 20;
 
+  // Christmas background sound, synthesized (no audio file needed)
+  let actx = null, master = null, loopTimer = null, muted = false;
+  const JINGLE = [659,659,659,0, 659,659,659,0, 659,784,523,587,659,0,0,0];
+  function bell(freq, t, vol) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + 0.9);
+  }
+  function playLoop() {
+    const t0 = actx.currentTime + 0.05;
+    JINGLE.forEach((f, i) => {
+      if (!f) return;
+      const t = t0 + i * 0.18;
+      bell(f, t, 0.5);
+      bell(f * 2, t, 0.15); // sparkly octave
+    });
+  }
+  function startXmas() {
+    if (actx) return;
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      master = actx.createGain();
+      master.gain.value = 0.22;
+      master.connect(actx.destination);
+      if (actx.state === 'suspended') actx.resume();
+      playLoop();
+      loopTimer = setInterval(playLoop, 4200);
+    } catch (e) { actx = null; }
+  }
+  function toggleMute() {
+    muted = !muted;
+    if (!actx) startXmas();
+    if (master) master.gain.value = muted ? 0 : 0.22;
+    document.getElementById('muteBtn').textContent = muted ? '🔕' : '🔔';
+  }
+
   function go(id) {
+    if (!actx) startXmas();
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
     const el = document.getElementById(id);
     el.classList.remove('active'); void el.offsetWidth; el.classList.add('active');
